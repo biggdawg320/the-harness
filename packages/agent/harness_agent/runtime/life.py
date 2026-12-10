@@ -1717,7 +1717,12 @@ class Life(
             if not own:
                 self._intentions_on(event)
         absorbed = self._is_nothing_answer(taken)
-        if relevant_world and not absorbed:
+        channel_active = bool(
+            scope == "channel"
+            and not own
+            and (event.get("addressed") or (taken is not None and not absorbed))
+        )
+        if (relevant_world or channel_active) and not absorbed:
             self._mark_active()
             self._persist()
 
@@ -1750,8 +1755,20 @@ class Life(
         "session.compacted",
     })
 
+    def _is_unmuted_channel(self, place: str | None, row: dict | None) -> bool:
+        r = row if isinstance(row, dict) else {}
+        if not (r.get("channel") or (place and place in self.channel_kinds)):
+            return False
+        if r.get("proactive") == "off":
+            return False
+        if place and hasattr(self.identity, "settings_section"):
+            own = (self.identity.settings_section("spaces") or {}).get(place) or {}
+            if isinstance(own, dict) and own.get("proactive") == "off":
+                return False
+        return True
+
     def _event_scope(self, place, kind: str, entry: dict) -> str:
-        """Assign trusted host envelope scope (`world`, `muted`, or `internal`). Never read from payload data."""
+        """Assign trusted host envelope scope (`world`, `channel`, `muted`, or `internal`). Never read from payload data."""
         if kind in self._INTERNAL_KINDS:
             return "internal"
         if kind in ("place.online", "place.offline") and place is not None:
@@ -1762,6 +1779,8 @@ class Life(
                 return "internal"
         place_obj = self.places.get(place) if place is not None else None
         if place_obj is not None and places_module.proactive(self.identity, place_obj.row) == "off":
+            if self._is_unmuted_channel(place, place_obj.row):
+                return "channel"
             return "muted"
         return "world"
 
@@ -3198,6 +3217,15 @@ class Life(
             self.sessions[chat] = session
         else:
             session.mode = self._chat_mode(chat)
+            if isinstance(getattr(session, "place", None), dict) and not session.place.get("verbs"):
+                found = self.places.get(session.place.get("id"))
+                if found is not None and hasattr(found, "vocabulary"):
+                    try:
+                        verbs = {name: verb.get("line") for name, verb in (found.vocabulary().get("verbs") or {}).items()}
+                        if verbs:
+                            session.place["verbs"] = verbs
+                    except Exception:
+                        pass
         return session
 
     def _live(self, chat, text, reasoning) -> None:
@@ -4955,6 +4983,8 @@ class Life(
         thing = meta.get("thing")
         in_chat = obj is None or thing is None or str(obj).startswith("msg:") or obj == thing
         proactive = places_module.proactive(self.identity, row) if row else "do"
+        if proactive == "off" and self._is_unmuted_channel(getattr(place, "id", None), row):
+            proactive = "do"
         resolved_kind = place_kind if place_kind is not None else row.get("kind")
         if resolved_kind == "folder":
             own_place = meta.get("place") == getattr(place, "id", None)
