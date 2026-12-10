@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- Connected channel spaces (`github`, `qq`, `watch`, and other Agent Space Protocol channels) now route addressed notifications, `@`-mentions, and explicit Behavior Tree event rules out of the box without switching `spaces.<account>.proactive` away from its default `"off"`, while keeping unaddressed channel traffic off `unhandled_world` and honoring explicit `"off"` mutes.
+- Failed autonomous wakes no longer bypass the cooldown and retry guard when an error has an empty message.
+- The terminal transcript viewer (`Ctrl+O` / `/transcript`) now loads full model call details and reasoning instead of stripped placeholders, and multi-step turns retain non-streamed model reasoning after tool calls.
+
 ## 0.4.0
 
 - When the host restarts while waiting for an approval, the chat shows the request as cancelled and removes its answer buttons. The host also drops the obsolete approval reminder from the events it replays.
